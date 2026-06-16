@@ -1,4 +1,4 @@
-# OpsNext CRM — Business Requirements Document (BRD)
+# OpsNext CRM
 
 ## 1. Executive Summary
 
