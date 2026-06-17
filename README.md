@@ -13,7 +13,6 @@ The platform serves multiple tenants (organisations) from shared infrastructure 
 Organisations managing customer relationships across dispersed teams lack a unified, affordable, and extensible CRM that:
 
 - Supports multi-organisation deployment without data leakage
-- Integrates natively with existing Microsoft and third-party ecosystems (Excel, PowerApps, Zoho, Salesforce)
 - Scales from startup (tens of contacts) to enterprise (millions of records) without re-platforming
 - Provides no-code workflow automation accessible to non-technical tenant administrators
 
@@ -27,7 +26,6 @@ Organisations managing customer relationships across dispersed teams lack a unif
 | G-02 | Centralise customer interaction history | Interaction capture rate | 100% |
 | G-03 | Enable no-code workflow automation | Routine tasks automated | 60% |
 | G-04 | Support multi-tenant SaaS model | Tenant onboarding time | < 10 minutes |
-| G-05 | Interoperate with existing toolchains | Data re-entry across integrated tools | Zero |
 
 ---
 

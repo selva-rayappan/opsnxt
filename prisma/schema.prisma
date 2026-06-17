@@ -1,0 +1,216 @@
+// Prisma schema for OpsNext Authentication Module
+// See: specs/001-user-auth/data-model.md
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ── Enums ────────────────────────────────────────────────────────────────────
+
+enum Role {
+  OWNER
+  ADMIN
+  MANAGER
+  SALES_REP
+}
+
+enum UserStatus {
+  ACTIVE
+  INVITED
+  DEACTIVATED
+}
+
+enum AuditEventType {
+  LOGIN_SUCCESS
+  LOGIN_FAILURE
+  LOGOUT
+  LOGOUT_ALL_DEVICES
+  PASSWORD_RESET_REQUESTED
+  PASSWORD_RESET_COMPLETED
+  EMAIL_VERIFIED
+  EMAIL_VERIFICATION_SENT
+  SESSION_REVOKED
+  ACCOUNT_LOCKED
+  ACCOUNT_UNLOCKED
+  INVITATION_SENT
+  INVITATION_ACCEPTED
+  INVITATION_CANCELLED
+  PASSWORD_POLICY_UPDATED
+  ROLE_CHANGED
+  ACCOUNT_DEACTIVATED
+}
+
+// ── Core Tenant ───────────────────────────────────────────────────────────────
+
+model Organisation {
+  id        String   @id @default(cuid())
+  name      String
+  plan      String   @default("starter")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users           User[]
+  passwordPolicy  PasswordPolicy?
+  invitationTokens InvitationToken[]
+  auditLogEntries  AuditLogEntry[]
+}
+
+// ── User & Auth ───────────────────────────────────────────────────────────────
+
+model User {
+  id             String     @id @default(cuid())
+  // email is globally unique — required for OAuth account linking
+  email          String     @unique
+  name           String
+  role           Role
+  status         UserStatus @default(INVITED)
+  hashedPassword String?
+  // emailVerified matches the @auth/prisma-adapter expected field name
+  emailVerified  DateTime?
+  lastLoginAt    DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+  organisationId String
+
+  organisation          Organisation            @relation(fields: [organisationId], references: [id])
+  accounts              Account[]
+  sessions              Session[]
+  passwordResetTokens   PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
+  invitationsSent       InvitationToken[]       @relation("InvitedBy")
+  auditLogEntries       AuditLogEntry[]
+
+  @@index([organisationId])
+}
+
+// NextAuth OAuth accounts — managed by @auth/prisma-adapter
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  access_token      String? @db.Text
+  refresh_token     String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+// Server-side database sessions — managed by @auth/prisma-adapter
+// Extra fields (deviceType, browser, etc.) are populated by our middleware
+model Session {
+  id                  String    @id @default(cuid())
+  // sessionToken is the opaque token stored in the cookie
+  sessionToken        String    @unique
+  userId              String
+  // expires is required by the adapter; our middleware also tracks revokedAt
+  expires             DateTime
+  deviceType          String?
+  browser             String?
+  os                  String?
+  ipAddress           String?
+  approximateLocation String?
+  createdAt           DateTime  @default(now())
+  lastActiveAt        DateTime  @default(now())
+  revokedAt           DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ── Password & Tokens ─────────────────────────────────────────────────────────
+
+model PasswordPolicy {
+  id               String   @id @default(cuid())
+  organisationId   String   @unique
+  minLength        Int      @default(8)
+  requireUppercase Boolean  @default(false)
+  requireNumber    Boolean  @default(false)
+  requireSpecial   Boolean  @default(false)
+  updatedAt        DateTime @updatedAt
+
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model InvitationToken {
+  id               String    @id @default(cuid())
+  invitedEmail     String
+  role             Role
+  invitedByUserId  String
+  organisationId   String
+  tokenHash        String    @unique
+  expiresAt        DateTime
+  acceptedAt       DateTime?
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  invitedBy    User         @relation("InvitedBy", fields: [invitedByUserId], references: [id])
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+
+  @@index([organisationId, invitedEmail])
+}
+
+// ── Rate Limiting ─────────────────────────────────────────────────────────────
+
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  email     String
+  ipAddress String
+  success   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([email, createdAt])
+}
+
+// ── Audit Log ─────────────────────────────────────────────────────────────────
+
+// Append-only. Never UPDATE or DELETE rows from this table.
+model AuditLogEntry {
+  id             String         @id @default(cuid())
+  organisationId String
+  actorUserId    String?
+  eventType      AuditEventType
+  ipAddress      String?
+  userAgent      String?
+  metadata       Json?
+  createdAt      DateTime       @default(now())
+
+  organisation Organisation @relation(fields: [organisationId], references: [id])
+  actor        User?         @relation(fields: [actorUserId], references: [id])
+
+  @@index([organisationId, createdAt(sort: Desc)])
+}
